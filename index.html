@@ -30,6 +30,17 @@
     a.button { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: 600; }
     a.button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
     footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; }
+    form.guestbook { display: grid; gap: 10px; margin-bottom: 20px; }
+    form.guestbook input, form.guestbook textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; width: 100%; }
+    form.guestbook textarea { min-height: 90px; resize: vertical; }
+    form.guestbook button { justify-self: start; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer; }
+    form.guestbook button:disabled { opacity: 0.6; cursor: wait; }
+    #gb-status { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; margin: 0; }
+    #gb-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+    #gb-list li { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    #gb-list .who { font-weight: 600; }
+    #gb-list .when { color: var(--muted); font-size: 0.85rem; margin-left: 8px; }
+    #gb-list .msg { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -77,7 +88,78 @@
       <a class="button" href="#">Get in touch</a>
     </section>
 
+    <section aria-labelledby="guestbook">
+      <h2 id="guestbook">Guestbook</h2>
+      <form class="guestbook" id="gb-form">
+        <input id="gb-name" name="name" maxlength="60" required placeholder="Your name" aria-label="Your name">
+        <textarea id="gb-message" name="message" maxlength="500" required placeholder="Leave a message" aria-label="Your message"></textarea>
+        <button type="submit" id="gb-send">Send</button>
+        <p id="gb-status" role="status" aria-live="polite"></p>
+      </form>
+      <ul id="gb-list"></ul>
+    </section>
+
     <footer>© RA</footer>
   </main>
+
+  <script>
+    // Supabase project URL and PUBLISHABLE key only. Never put the secret key here.
+    const SUPABASE_URL = "https://ingrbhpplegdaacrskfp.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_t7m3zCXO6RuzgGSzi6_M7g_pqeYXK8L";
+
+    const api = SUPABASE_URL + "/rest/v1/guestbook";
+    const headers = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
+    const list = document.getElementById("gb-list");
+    const status = document.getElementById("gb-status");
+    const form = document.getElementById("gb-form");
+    const send = document.getElementById("gb-send");
+
+    async function loadMessages() {
+      try {
+        const res = await fetch(api + "?select=name,message,created_at&order=created_at.desc&limit=20", { headers });
+        if (!res.ok) throw new Error(res.status);
+        const rows = await res.json();
+        list.replaceChildren(...rows.map(row => {
+          const li = document.createElement("li");
+          const who = document.createElement("span");
+          who.className = "who";
+          who.textContent = row.name;                       // plain text, never HTML
+          const when = document.createElement("span");
+          when.className = "when";
+          when.textContent = new Date(row.created_at).toLocaleDateString();
+          const msg = document.createElement("p");
+          msg.className = "msg";
+          msg.textContent = row.message;                    // plain text, never HTML
+          li.append(who, when, msg);
+          return li;
+        }));
+        if (!rows.length) status.textContent = "No messages yet. Be the first!";
+      } catch (e) {
+        status.textContent = "The guestbook can't load right now.";
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = document.getElementById("gb-name").value.trim();
+      const message = document.getElementById("gb-message").value.trim();
+      if (!name || !message) { status.textContent = "Please add your name and a message."; return; }
+      send.disabled = true;
+      status.textContent = "Sending…";
+      try {
+        const res = await fetch(api, { method: "POST", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify({ name, message }) });
+        if (!res.ok) throw new Error(res.status);
+        form.reset();
+        status.textContent = "Thanks! Your message is posted.";
+        await loadMessages();
+      } catch (e) {
+        status.textContent = "Sorry, that didn't send. Please try again.";
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    loadMessages();
+  </script>
 </body>
 </html>
